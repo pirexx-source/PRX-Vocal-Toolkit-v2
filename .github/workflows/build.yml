@@ -1,0 +1,32 @@
+name: Compilar PRX Vocal Toolkit
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15-intel, name: macOS, args: '-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"' }
+          - { os: windows-2022, name: Windows, args: '' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar
+        shell: bash
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.args }}
+      - name: Compilar
+        run: cmake --build build --config Release --parallel 4
+      - name: Probar
+        shell: bash
+        run: |
+          exe=$(find build/PRXTests_artefacts -type f \( -name PRXTests -o -name PRXTests.exe \) | head -1)
+          "$exe"
+      - name: Empaquetar
+        shell: bash
+        run: |
+          cd build/PRX_artefacts/Release
+          cmake -E tar cf ../../../PRX.zip --format=zip $(ls -d VST3 AU Standalone 2>/dev/null)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PRX-${{ matrix.name }}
+          path: PRX.zip

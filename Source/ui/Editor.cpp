@@ -286,6 +286,20 @@ struct StepGrid : juce::Component, juce::SettableTooltipClient
 };
 
 //==============================================================================
+struct Move { juce::Rectangle<int> from; juce::Point<int> by; };
+static const Move moves[] {
+    { {19,15,1633,83}, {} },      { {19,110,320,260}, {} },      { {349,110,350,260}, {} },
+    { {709,110,360,260}, {} },    { {1079,110,573,261}, {} },
+    { {424,380,534,198}, {-405,0} }, { {19,380,394,198}, {544,0} },   // multibanda, de-esser
+    { {969,380,337,198}, {-2,0} },   { {1317,381,335,198}, {-3,0} },  // saturator, exciter
+    { {19,757,623,162}, {0,-168} },  { {653,757,576,162}, {0,-168} }, { {1240,757,412,162}, {0,-168} }, // space
+    { {19,589,438,157}, {0,172} },   { {469,589,465,157}, {0,172} },  { {945,590,707,157}, {0,171} } }; // creative FX
+static juce::Point<int> moveFor (juce::Point<int> c)
+{
+    for (auto& m : moves) if (m.from.contains (c)) return m.by;
+    return {};
+}
+
 class Rack : public juce::Component, private juce::Timer
 {
 public:
@@ -388,12 +402,26 @@ public:
         add<Choice> ({ 1031, 814, 162, 31 }, s, "dly_sync", U ("Sincronizado al DAW o tiempo libre en ms"));
         add<Toggle> ({ 1031, 862, 162, 32 }, s, "dly_pingpong", "Ping Pong", U ("Repeticiones alternadas izquierda/derecha"));
 
+        for (auto* c : getChildren())
+            c->setBounds (c->getBounds() + moveFor (c->getBounds().getCentre()));
         setSize (designW, designH);
         timerCallback();
         startTimerHz (30);
     }
 
     void paint (juce::Graphics& g) override
+    {
+        g.fillAll (col::bg);
+        for (auto& m : moves)
+        {
+            juce::Graphics::ScopedSaveState state (g);
+            g.addTransform (juce::AffineTransform::translation ((float) m.by.x, (float) m.by.y));
+            g.reduceClipRegion (m.from.expanded (4));
+            paintModules (g);
+        }
+    }
+
+    void paintModules (juce::Graphics& g)
     {
         g.setGradientFill ({ juce::Colour (0xff24143d), designW * 0.5f, 0.f, col::bg, designW * 0.5f, designH * 0.65f, true });
         g.fillAll();
@@ -501,6 +529,17 @@ public:
 
     void paintOverChildren (juce::Graphics& g) override
     {
+        for (auto& m : moves)
+        {
+            juce::Graphics::ScopedSaveState state (g);
+            g.addTransform (juce::AffineTransform::translation ((float) m.by.x, (float) m.by.y));
+            g.reduceClipRegion (m.from);
+            paintLabels (g);
+        }
+    }
+
+    void paintLabels (juce::Graphics& g)
+    {
         const float y0 = 156;
         for (auto [t, y] : { std::pair { "+12", 0.147f }, std::pair { "0", 0.5f }, std::pair { "-12", 0.853f } })
             drawText (g, t, 1118, int (y0 + 117 * y), 13.f);
@@ -521,7 +560,7 @@ public:
     }
 
 private:
-    juce::Rectangle<int> getEditorArea (juce::Rectangle<int> r) const { return getParentComponent()->getLocalArea (this, r); }
+    juce::Rectangle<int> getEditorArea (juce::Rectangle<int> r) const { return getParentComponent()->getLocalArea (this, r + moveFor (r.getCentre())); }
 
     template <typename C, typename... Args> C& add (juce::Rectangle<int> r, Args&&... args)
     {
